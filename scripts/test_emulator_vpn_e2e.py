@@ -23,6 +23,7 @@
 
 import argparse
 import http.server
+import ipaddress
 import json
 import os
 import re
@@ -1614,6 +1615,42 @@ def verify_stress_and_throughput(adb, serial, host_ip, mode_name):
     print(f"    [PASS] 5MB 数据流完整穿透并回显！SHA-256 散列一致: {actual_hash[:16]}... (耗时: {elapsed_t:.2f}s, 吞吐量: {speed_mbps:.2f} MB/s)")
 
 
+def verify_bypass_lan(adb, serial, host_ip):
+    """验证开启「绕过局域网 (bypassLan=true)」后，私网/局域网地址可直连访问且不经过上游代理。
+
+    本场景上游指向黑洞地址 192.0.2.1，任何误走上游的流量都会超时失败，
+    因此直连探测成功即同时证明「局域网可达」与「未走代理」。
+    """
+    targets = [("10.0.2.2", "EMU_HOST")]
+    try:
+        if ipaddress.ip_address(host_ip).is_private and host_ip != "10.0.2.2":
+            targets.append((host_ip, "HOST_LAN"))
+    except ValueError:
+        pass
+
+    for target_ip, label in targets:
+        print(f"[BYPASS_LAN] 测试直连访问局域网目标 {target_ip} ({label})...")
+
+        tcp_cmd = f"(printf 'BYPASS_LAN_TCP_{label}\\n'; sleep 1) | timeout 4 toybox nc {target_ip} 19001"
+        probe_with_retries(adb, serial, "BYPASS_LAN", f"TCP -> {target_ip}", tcp_cmd, f"BYPASS_LAN_TCP_{label}")
+        print(f"    [PASS] TCP 直连 {target_ip}:19001 成功")
+
+        udp_cmd = (
+            "(for i in 1 2 3; do printf '"
+            f"BYPASS_LAN_UDP_{label}\\n'; sleep 0.4; done; sleep 1) | "
+            f"timeout 5 toybox nc -u {target_ip} 19001"
+        )
+        probe_with_retries(adb, serial, "BYPASS_LAN", f"UDP -> {target_ip}", udp_cmd, f"BYPASS_LAN_UDP_{label}")
+        print(f"    [PASS] UDP 直连 {target_ip}:19001 成功")
+
+        h1_cmd = (
+            f"(printf 'GET / HTTP/1.1\\r\\nHost: {target_ip}:19004\\r\\nConnection: close\\r\\n\\r\\n'; sleep 1) | "
+            f"timeout 4 toybox nc {target_ip} 19004"
+        )
+        probe_with_retries(adb, serial, "BYPASS_LAN", f"HTTP/1.1 -> {target_ip}", h1_cmd, "HTTP1_OK")
+        print(f"    [PASS] HTTP/1.1 直连 {target_ip}:19004 成功")
+
+
 def main():
     parser = argparse.ArgumentParser(description="E2E Android Emulator VPN Test")
     parser.add_argument("--serial", default=None, help="Android device serial")
@@ -1823,8 +1860,48 @@ def main():
         wait_for_tun(adb, serial, should_exist=False, timeout=8)
         print("==> pingtunnel 模拟器门禁全部通过（连接/收敛/存活/拆除）！\n")
 
+        # ==========================================================
+        # 测试场景 2: 绕过局域网 (bypassLan=True) 直连访问测试
+        # ==========================================================
         print("="*60)
-        print("🎉 模拟器 E2E 门禁通过：建链→数据面收敛→内核存活→干净拆除；协议全矩阵以真机为准。")
+        print("【测试场景 2】: 绕过局域网 (bypassLan=True) 直连访问测试")
+        print("="*60)
+
+        run_adb(adb, serial, ["shell", "logcat", "-c"], check=False)
+        bypass_lan_profile = {
+            "id": "e2e-bypass-lan",
+            "name": "E2E_BYPASS_LAN",
+            "bypassLan": True,
+            "bypassCn": False,
+            "config": {
+                # 故意指向 RFC 5737 TEST-NET-1 黑洞地址：任何误走上游的流量必失败
+                "serverHost": "192.0.2.1",
+                "password": E2E_SERVER_PASSWORD,
+                "enableIpv6": False
+            }
+        }
+        bypass_json = json.dumps(bypass_lan_profile)
+        print("==> 发送 bypassLan=True CONNECT 意图...")
+        start_vpn_service(adb, serial, "com.esrrhs.pingtunnel.client.action.CONNECT", bypass_json)
+
+        print("==> 等待 tun0 网卡与 libpingtunnel.so 启动...")
+        if not wait_for_tun(adb, serial, should_exist=True, timeout=20):
+            dump_vpn_log(adb, serial)
+            raise RuntimeError("tun0 网卡未能按时建立！")
+        print("==> tun0 虚拟网卡已就绪")
+        if not wait_for_core_child(adb, serial, timeout=25):
+            dump_vpn_log(adb, serial)
+            raise RuntimeError("libpingtunnel.so 进程未运行！")
+        assert_tun_default_routes(adb, serial, expect_ipv6=False)
+
+        verify_bypass_lan(adb, serial, host_lan_ip)
+
+        print("==> 断开 bypassLan VPN...")
+        disconnect_and_wait()
+        print("==> 绕过局域网 (bypassLan=True) 测试通过！\n")
+
+        print("="*60)
+        print("🎉 模拟器 E2E 门禁通过：建链→数据面收敛→内核存活→绕过局域网→干净拆除；协议全矩阵以真机为准。")
         print("="*60)
 
     finally:
