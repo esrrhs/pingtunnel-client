@@ -1,10 +1,10 @@
 [versions]
-agp = "9.5.1"
+agp = "9.5.3"
 kotlin = "2.4.21"
 coreKtx = "1.19.1"
-lifecycle = "2.11.0"
+lifecycle = "2.11.1"
 activityCompose = "1.13.0"
-composeBom = "2026.09.00"
+composeBom = "2026.11.01"
 datastore = "1.3.0"
 junit = "4.13.2"
 serializationJson = "1.13.0"
