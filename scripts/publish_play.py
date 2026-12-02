@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import glob
 import os
 import sys
 import socket
@@ -74,6 +75,32 @@ def main():
             body=release_body
         ).execute()
         print(f"==> Track updated: {track_resp.get('track')}")
+
+        screenshots = sorted(glob.glob(os.path.join(ROOT_DIR, 'store', 'screenshots', 'phone-*.png')))
+        if screenshots and os.environ.get('UPLOAD_SCREENSHOTS', '1') != '0':
+            listings = service.edits().listings().list(
+                packageName=PACKAGE_NAME,
+                editId=edit_id
+            ).execute().get('listings', [])
+            langs = [l['language'] for l in listings] or ['zh-CN']
+            for lang in langs:
+                print(f"==> Replacing {lang} phoneScreenshots ({len(screenshots)} files)...")
+                service.edits().images().deleteall(
+                    packageName=PACKAGE_NAME,
+                    editId=edit_id,
+                    language=lang,
+                    imageType='phoneScreenshots'
+                ).execute()
+                for img_path in screenshots:
+                    print(f"    Uploading {os.path.basename(img_path)}...")
+                    img_media = MediaFileUpload(img_path, mimetype='image/png', resumable=False)
+                    service.edits().images().upload(
+                        packageName=PACKAGE_NAME,
+                        editId=edit_id,
+                        language=lang,
+                        imageType='phoneScreenshots',
+                        media_body=img_media
+                    ).execute()
 
         print("==> Committing edit to Google Play (sent for review automatically)...")
         commit_resp = service.edits().commit(

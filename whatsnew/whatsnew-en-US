@@ -1,3 +1,3 @@
-• Added Diagnosis shortcut directly inside Profile details sheet
-• Fix kernel Gantt bar proportions: calibrated phase width calculation against active transmission duration rather than idle Keep-Alive period
-• Interactive Gantt charts with 1x/2x/4x/8x zoom, timeline ruler, and active-period focus
+• Removed bundled regional rulesets and locales; added user-loadable custom routing rules (.txt) and language packs (.json) in Settings
+• Fixed potential null applicationContext during attachBaseContext
+• Updated Gradle and AndroidX dependencies
