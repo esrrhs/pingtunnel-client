@@ -1758,7 +1758,6 @@ def main():
             "id": "e2e-pingtunnel",
             "name": "E2E_PINGTUNNEL",
             "bypassLan": False,
-            "bypassCn": False,
             "config": {
                 "serverHost": guest_ip,
                 "password": E2E_SERVER_PASSWORD,
@@ -1872,7 +1871,6 @@ def main():
             "id": "e2e-bypass-lan",
             "name": "E2E_BYPASS_LAN",
             "bypassLan": True,
-            "bypassCn": False,
             "config": {
                 # 故意指向 RFC 5737 TEST-NET-1 黑洞地址：任何误走上游的流量必失败
                 "serverHost": "192.0.2.1",

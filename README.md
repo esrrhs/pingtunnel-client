@@ -27,7 +27,12 @@
   </a>
 </p>
 
-An official Android client for **[pingtunnel](https://github.com/esrrhs/pingtunnel)** that encapsulates TCP and UDP traffic inside standard ICMP echo (ping) packets to break through restrictive firewalls and ISP throttles.
+An official Android client for **[pingtunnel](https://github.com/esrrhs/pingtunnel)** that encapsulates TCP and UDP traffic inside standard ICMP echo (ping) packets for network protocol research, weak-network connectivity testing, and authorized intranet diagnostics.
+
+> [!CAUTION]
+> **Intended Use & Disclaimer**: This project is strictly intended for **network protocol research, weak-network connectivity testing, and authorized intranet diagnostics**. It is strictly prohibited to use this software for any purpose that violates local laws and regulations, bypasses billing/accounting systems, or performs unauthorized network penetration or intrusion.
+>
+> **Neutral Shell Client**: This repository contains no built-in server nodes, no built-in circumvention or regional routing rulesets, and no subscription-link importer. All servers, routing rules, and optional language packs must be supplied by the user.
 
 ▶ **[Demo video](https://esrrhs.github.io/pingtunnel-client/demo.html)** · **[Privacy policy](https://esrrhs.github.io/pingtunnel-client/)**
 
@@ -42,13 +47,13 @@ VpnService (TUN virtual network device, full packet capture)
    ▼
 hev-socks5-tunnel (JNI, tun2socks)
    │
-   ▼ (Optional) RuleSocksServer router — Bypass LAN / CN Direct IPs / Direct Domains
+   ▼ (Optional) RuleSocksServer router — Bypass LAN / User-Loaded Direct Domains & CIDRs
    │
    ▼
 pingtunnel daemon (libpingtunnel.so, local SOCKS5: CONNECT + UDP ASSOCIATE)
    │
    ▼
-ICMP echo (Rootless ICMP datagram socket) ──▶ pingtunnel server ──▶ Destination / Internet
+ICMP echo (Rootless ICMP datagram socket) ──▶ pingtunnel server ──▶ Destination / Target Host
 ```
 
 ---
@@ -70,8 +75,9 @@ Consequently, any regular Android application holding only standard `INTERNET` p
 - **Rootless Operation**: Tunnel all TCP/UDP traffic through ICMP without requiring root or custom ROMs.
 - **Full VPN Capture**: Intercept and proxy system-wide IPv4 and IPv6 traffic via Android `VpnService` and high-performance `hev-socks5-tunnel`.
 - **Per-App Proxy**: Fine-grained routing control — proxy all apps, only selected apps, or bypass selected apps.
-- **Smart Split Tunneling**: Built-in bypass LAN, mainland China IP direct routing (APNIC chnroute tables), and direct domain lists with customizable routing rules.
-- **Multi-Profile Management**: Shadowsocks-style power toggle, import/export via QR code, deep links, or JSON files, real-time RTT latency testing, and automatic failover.
+- **User-Loadable Split Routing**: Optional LAN bypass plus generic user-loaded domain and IPv4/IPv6 CIDR direct routing modules (no built-in regional or circumvention rulesets).
+- **User-Loadable Language Packs**: Ships with built-in English UI strings only; users can export a JSON template and import custom JSON language packs.
+- **Multi-Profile Management**: Import/export user-configured profiles via QR code, deep links, or JSON files, with real-time RTT latency testing and automatic failover.
 - **Seamless Reconnection**: Exponential backoff reconnects, seamless tunnel re-establishment during network handoffs (Wi-Fi ↔ Cellular), and automatic pausing on trusted Wi-Fi networks.
 - **System Integration**: Quick Settings Tile, boot-completed auto-start, and Always-On VPN guidance.
 - **Real-Time Diagnostics & Analytics**: Live transfer speed notifications, per-session and accumulated traffic metrics, active connection inspect, and connection history.
@@ -151,9 +157,8 @@ bash scripts/build_native.sh
 ## Acknowledgements
 
 - [esrrhs/pingtunnel](https://github.com/esrrhs/pingtunnel) — Core ICMP tunneling engine
-- [itismoej](https://github.com/itismoej) — Android rootless ICMP datagram ping socket support (pingtunnel PR #79)
-- [heiher/hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) — tun2socks data plane
-- [felixonmars/dnsmasq-china-list](https://github.com/felixonmars/dnsmasq-china-list) — Direct domain list data source
+- [itismoej](https://github.com/itismoej) — Android rootless ICMP datagram ping socket support (pingtunnel PR #79) *(Third-party contributor, not audited or maintained by this repo)*
+- [heiher/hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) — tun2socks data plane *(Third-party project, not audited or maintained by this repo)*
 
 ---
 

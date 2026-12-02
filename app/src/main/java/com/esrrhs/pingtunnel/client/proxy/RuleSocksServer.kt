@@ -37,12 +37,12 @@ data class SocksUpstream(
  *
  * TUN 始终全量抓包（0.0.0.0/0），所有「直连 vs 代理」决策都在本类用户态完成，
  * 因此不存在 VpnService 路由表 Binder parcel 尺寸限制（Android 15 NetworkMonitor
- * TransactionTooLargeException），CN 集合零近似、零膨胀：
+ * TransactionTooLargeException），CIDR 集合零近似、零膨胀：
  *
  * - CONNECT 携带域名且命中 [directDomains]：本进程直连（App 自身被排除在 VPN 外，
  *   socket 天然走物理网络），域名由本地解析；
  * - CONNECT 携带 IP 字面量（App 自带 DoH/自建 DNS 解析后直连的场景）：命中
- *   [directIpv4Cidrs]/[directIpv6Cidrs]（精确 chnroute）或 [bypassPrivate] 的
+ *   [directIpv4Cidrs]/[directIpv6Cidrs]（精确用户 CIDR 列表）或 [bypassPrivate] 的
  *   私有/CGNAT 段时本进程直连；
  * - 其它 CONNECT：转发给 [upstream]（本机 SPP 或远端 SOCKS5），域名型请求仍由
  *   服务端解析（mapdns 防 DNS 泄漏链路不变）；
@@ -69,9 +69,9 @@ data class SocksUpstream(
 class RuleSocksServer(
     private val upstream: SocksUpstream,
     private val directDomains: Set<String>,
-    /** 命中即本地直连的 IPv4 CIDR（精确 chnroute，无块扩展）。 */
+    /** 命中即本地直连的 IPv4 CIDR（用户自定义规则，无块扩展）。 */
     private val directIpv4Cidrs: List<String> = emptyList(),
-    /** 命中即本地直连的 IPv6 CIDR（精确 chnroute）。 */
+    /** 命中即本地直连的 IPv6 CIDR（用户自定义规则）。 */
     private val directIpv6Cidrs: List<String> = emptyList(),
     /** 把私有/保留网段（RFC1918、CGNAT、ULA 等）也纳入直连（绕过局域网）。 */
     private val bypassPrivate: Boolean = false,

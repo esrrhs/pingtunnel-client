@@ -5,9 +5,9 @@ package com.esrrhs.pingtunnel.client.util
  *  - proxy/RuleSocksServer：据此决定每条 TCP/UDP 会话本地直发还是转发上游；
  *  - util/ActiveConnections：据此在「当前连接/历史」里标记直连。
  *
- * @param directDomains 命中即直连的域名集合（内置大陆域名表 + 用户自定义）
- * @param directIpv4Cidrs 命中即直连的 IPv4 CIDR（精确 chnroute，无块扩展）
- * @param directIpv6Cidrs 命中即直连的 IPv6 CIDR
+ * @param directDomains 命中即直连的域名集合（用户自定义/导入）
+ * @param directIpv4Cidrs 命中即直连的 IPv4 CIDR（用户自定义/导入，无块扩展）
+ * @param directIpv6Cidrs 命中即直连的 IPv6 CIDR（用户自定义/导入）
  * @param bypassPrivate 额外直连私有/保留段（RFC1918、CGNAT、ULA 等）
  */
 class DirectClassifier(

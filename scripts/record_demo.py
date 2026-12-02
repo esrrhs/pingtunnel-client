@@ -271,7 +271,6 @@ def make_deeplink(guest_ip):
         "perAppMode": "ALL",
         "perAppPackages": [],
         "bypassLan": False,
-        "bypassCn": False,
         "pingMs": 8,
     }
     return "pingtunnel://" + base64.b64encode(

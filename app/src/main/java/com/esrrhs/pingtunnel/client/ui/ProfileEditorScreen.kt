@@ -160,12 +160,6 @@ private fun SmartSplitSection(
         checked = profile.bypassLan,
         onCheckedChange = { v -> onChange(profile.copy(bypassLan = v)) },
     )
-    SplitToggle(
-        title = stringResource(R.string.split_bypass_cn_title),
-        subtitle = stringResource(R.string.split_bypass_cn_subtitle),
-        checked = profile.bypassCn,
-        onCheckedChange = { v -> onChange(profile.copy(bypassCn = v)) },
-    )
 }
 
 @Composable

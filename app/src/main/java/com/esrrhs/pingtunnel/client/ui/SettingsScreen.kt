@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,12 +53,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedCard
 import com.esrrhs.pingtunnel.client.BuildConfig
 import com.esrrhs.pingtunnel.client.R
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.AlertDialog
-import com.esrrhs.pingtunnel.client.util.AppLanguage
-import com.esrrhs.pingtunnel.client.util.DnsRegionPreset
 import com.esrrhs.pingtunnel.client.data.AppSettings
+import com.esrrhs.pingtunnel.client.util.CustomRoutingStore
+import com.esrrhs.pingtunnel.client.util.LanguagePackManager
 import com.esrrhs.pingtunnel.client.util.WifiNames
 import com.esrrhs.pingtunnel.client.vpn.AlwaysOnVpn
 
@@ -116,7 +112,7 @@ fun SettingsScreen(
             )
             LanguageSection(settings = settings, onChange = onChange)
 
-            DomainDirectSection(settings = settings, onChange = onChange)
+            RoutingRulesSection(settings = settings, onChange = onChange)
             TrustedWifiSection(settings = settings, onChange = onChange)
             AlwaysOnCard()
             AboutVersionSection()
@@ -224,90 +220,203 @@ private fun LanguageSection(
     onChange: (AppSettings) -> Unit,
 ) {
     val context = LocalContext.current
-    val currentLang = AppLanguage.fromCode(settings.appLanguage)
+    var activePack by remember(settings.languagePackName) {
+        mutableStateOf(LanguagePackManager.load(context))
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val text = context.contentResolver.openInputStream(uri)?.use {
+                it.readBytes().decodeToString()
+            } ?: error("Empty file")
+            LanguagePackManager.importPack(context, text)
+        }.onSuccess { pack ->
+            activePack = pack
+            onChange(settings.copy(languagePackName = pack.name))
+            Toast.makeText(
+                context,
+                context.getString(R.string.toast_language_imported, pack.name, pack.strings.size),
+                Toast.LENGTH_LONG,
+            ).show()
+            LanguagePackManager.recreateActivity(context)
+        }.onFailure { err ->
+            Toast.makeText(
+                context,
+                context.getString(R.string.toast_language_import_failed, err.message ?: ""),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    val exportTemplateLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val template = LanguagePackManager.exportTemplate(context)
+            context.contentResolver.openOutputStream(uri)?.use {
+                it.write(template.toByteArray())
+            }
+        }.onSuccess {
+            Toast.makeText(
+                context,
+                context.getString(R.string.toast_language_template_exported),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }.onFailure { err ->
+            Toast.makeText(
+                context,
+                context.getString(R.string.toast_export_failed, err.message ?: ""),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(text = stringResource(R.string.setting_language_title), style = MaterialTheme.typography.bodyLarge)
         Text(
             text = stringResource(R.string.setting_language_subtitle),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 8.dp),
         )
-        OptionPicker(
-            value = stringResource(currentLang.titleRes),
-            dialogTitle = stringResource(R.string.setting_language_title),
-            options = AppLanguage.entries.map { stringResource(it.titleRes) },
-            onPick = { index ->
-                val lang = AppLanguage.entries[index]
-                onChange(settings.copy(appLanguage = lang.code))
-                AppLanguage.applyLanguage(context, lang.code)
-            },
-        )
-    }
-}
-
-/**
- * 选项选择器：下拉浮层在 11/12 个选项时会把尾部挤出屏幕（且没有滚动条提示），
- * 改成对话框内滚动列表，全部选项一眼可见。
- */
-@Composable
-private fun OptionPicker(
-    value: String,
-    dialogTitle: String,
-    options: List<String>,
-    onPick: (Int) -> Unit,
-) {
-    var showOptions by remember { mutableStateOf(false) }
-
-    OutlinedButton(onClick = { showOptions = true }, modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = value,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
+            text = activePack?.let { pack ->
+                stringResource(R.string.language_pack_active, pack.name, pack.strings.size)
+            } ?: stringResource(R.string.language_builtin_english),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
         )
-        Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null)
-    }
-
-    if (showOptions) {
-        AlertDialog(
-            onDismissRequest = { showOptions = false },
-            title = { Text(dialogTitle) },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    options.forEachIndexed { index, label ->
-                        TextButton(
-                            onClick = {
-                                onPick(index)
-                                showOptions = false
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(text = label)
-                        }
-                    }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+            ) {
+                Text(stringResource(R.string.language_import_pack))
+            }
+            OutlinedButton(
+                onClick = { exportTemplateLauncher.launch("pingtunnel-language-template.json") },
+            ) {
+                Text(stringResource(R.string.language_export_template))
+            }
+            if (activePack != null) {
+                TextButton(
+                    onClick = {
+                        LanguagePackManager.reset(context)
+                        activePack = null
+                        onChange(settings.copy(languagePackName = ""))
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.toast_language_reset),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        LanguagePackManager.recreateActivity(context)
+                    },
+                ) {
+                    Text(stringResource(R.string.language_reset_english))
                 }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showOptions = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
+            }
+        }
     }
 }
 
 @Composable
-private fun DomainDirectSection(
+private fun RoutingRulesSection(
     settings: AppSettings,
     onChange: (AppSettings) -> Unit,
 ) {
-    val currentPreset = DnsRegionPreset.fromCode(settings.dnsRegionPreset)
+    val context = LocalContext.current
+    var importedDomainCount by remember {
+        mutableStateOf(CustomRoutingStore.importedDomainCount(context))
+    }
+    var importedCidrCounts by remember {
+        mutableStateOf(CustomRoutingStore.importedCidrCounts(context))
+    }
+
+    val importDomainsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val text = context.contentResolver.openInputStream(uri)?.use {
+                it.readBytes().decodeToString()
+            } ?: ""
+            CustomRoutingStore.saveImportedDomains(context, text)
+        }.onSuccess { count ->
+            importedDomainCount = count
+            if (count > 0) {
+                if (!settings.domainDirectEnabled) {
+                    onChange(settings.copy(domainDirectEnabled = true))
+                }
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_routing_domains_imported, count),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_routing_import_empty),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }.onFailure { err ->
+            Toast.makeText(
+                context,
+                context.getString(R.string.toast_import_failed, err.message ?: ""),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    val importCidrsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val text = context.contentResolver.openInputStream(uri)?.use {
+                it.readBytes().decodeToString()
+            } ?: ""
+            CustomRoutingStore.saveImportedCidrs(context, text)
+        }.onSuccess { parsed ->
+            importedCidrCounts = parsed
+            if (parsed.totalCount > 0) {
+                if (!settings.directCidrEnabled) {
+                    onChange(settings.copy(directCidrEnabled = true))
+                }
+                Toast.makeText(
+                    context,
+                    context.getString(
+                        R.string.toast_routing_cidrs_imported,
+                        parsed.ipv4.size,
+                        parsed.ipv6.size,
+                    ),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_routing_import_empty),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }.onFailure { err ->
+            Toast.makeText(
+                context,
+                context.getString(R.string.toast_import_failed, err.message ?: ""),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
 
     ToggleRow(
         title = stringResource(R.string.setting_domain_direct_title),
@@ -316,32 +425,37 @@ private fun DomainDirectSection(
         onCheckedChange = { onChange(settings.copy(domainDirectEnabled = it)) },
     )
     if (settings.domainDirectEnabled) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
-        ) {
+        if (importedDomainCount > 0) {
             Text(
-                text = stringResource(R.string.setting_dns_region_title),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
-            )
-            Text(
-                text = stringResource(R.string.setting_dns_region_subtitle),
+                text = stringResource(R.string.routing_imported_domains_count, importedDomainCount),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-            OptionPicker(
-                value = stringResource(currentPreset.titleRes),
-                dialogTitle = stringResource(R.string.setting_dns_region_title),
-                options = DnsRegionPreset.entries.map { stringResource(it.titleRes) },
-                onPick = { index ->
-                    onChange(settings.copy(dnsRegionPreset = DnsRegionPreset.entries[index].code))
-                },
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 6.dp),
             )
         }
-
+        FlowRow(
+            modifier = Modifier.padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(onClick = { importDomainsLauncher.launch(arrayOf("text/plain", "*/*")) }) {
+                Text(stringResource(R.string.routing_import_file))
+            }
+            if (importedDomainCount > 0) {
+                TextButton(
+                    onClick = {
+                        CustomRoutingStore.clearImportedDomains(context)
+                        importedDomainCount = 0
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.toast_routing_cleared),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                ) {
+                    Text(stringResource(R.string.routing_clear_imported))
+                }
+            }
+        }
         OutlinedTextField(
             value = settings.domainDirectRulesText,
             onValueChange = { onChange(settings.copy(domainDirectRulesText = it)) },
@@ -349,7 +463,61 @@ private fun DomainDirectSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 8.dp),
-            minLines = 4,
+            minLines = 3,
+            maxLines = 8,
+        )
+    }
+
+    ToggleRow(
+        title = stringResource(R.string.setting_cidr_direct_title),
+        subtitle = stringResource(R.string.setting_cidr_direct_subtitle),
+        checked = settings.directCidrEnabled,
+        onCheckedChange = { onChange(settings.copy(directCidrEnabled = it)) },
+    )
+    if (settings.directCidrEnabled) {
+        if (importedCidrCounts.totalCount > 0) {
+            Text(
+                text = stringResource(
+                    R.string.routing_imported_cidrs_count,
+                    importedCidrCounts.ipv4.size,
+                    importedCidrCounts.ipv6.size,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+        FlowRow(
+            modifier = Modifier.padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(onClick = { importCidrsLauncher.launch(arrayOf("text/plain", "*/*")) }) {
+                Text(stringResource(R.string.routing_import_file))
+            }
+            if (importedCidrCounts.totalCount > 0) {
+                TextButton(
+                    onClick = {
+                        CustomRoutingStore.clearImportedCidrs(context)
+                        importedCidrCounts = CustomRoutingStore.ParsedCidrs()
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.toast_routing_cleared),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                ) {
+                    Text(stringResource(R.string.routing_clear_imported))
+                }
+            }
+        }
+        OutlinedTextField(
+            value = settings.directCidrRulesText,
+            onValueChange = { onChange(settings.copy(directCidrRulesText = it)) },
+            label = { Text(stringResource(R.string.cidr_rules_hint)) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            minLines = 3,
             maxLines = 8,
         )
     }

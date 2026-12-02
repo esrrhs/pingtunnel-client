@@ -29,9 +29,9 @@ import com.esrrhs.pingtunnel.client.pingtunnel.PingtunnelProcess
 import com.esrrhs.pingtunnel.client.pingtunnel.ValidationError
 import com.esrrhs.pingtunnel.client.tun.HevConfig
 import com.esrrhs.pingtunnel.client.tun.HevTunnel
-import com.esrrhs.pingtunnel.client.util.AppLanguage
-import com.esrrhs.pingtunnel.client.util.CnRouteList
+import com.esrrhs.pingtunnel.client.util.CustomRoutingStore
 import com.esrrhs.pingtunnel.client.util.Formatters
+import com.esrrhs.pingtunnel.client.util.LanguagePackManager
 import com.esrrhs.pingtunnel.client.util.SocksProbe
 import com.esrrhs.pingtunnel.client.util.TrafficMeter
 import kotlinx.serialization.json.Json
@@ -105,7 +105,7 @@ class PingtunnelVpnService : VpnService() {
     private var currentProfileName: String? = null
 
     override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(AppLanguage.wrapIfNeeded(base))
+        super.attachBaseContext(LanguagePackManager.wrapContext(base))
     }
 
     override fun onCreate() {
@@ -323,28 +323,27 @@ class PingtunnelVpnService : VpnService() {
 
         // 1b. 用户态分流器：TUN 全量抓包后，由它决定每一条连接本地直连还是转发上游。
         //     以下任一条件成立就必须经过分流器：
-        //       - 启用域名直连规则（内置大陆域名表 + 用户自定义）；
-        //       - bypass LAN（私有/CGNAT 段直连）；
-        //       - bypass CN（精确 chnroute，零块扩展）。
+        //       - 启用用户自定义域名直连规则；
+        //       - 启用用户自定义 IP/CIDR 直连规则；
+        //       - bypass LAN（私有/CGNAT 段直连）。
         //     纯全局代理模式保留 hev → pingtunnel 直连路径，减少一跳转发开销。
         val useRuleServer = cachedSettings.domainDirectEnabled ||
-            profile.bypassLan ||
-            profile.bypassCn
+            cachedSettings.directCidrEnabled ||
+            profile.bypassLan
         val directRules: Set<String> = if (cachedSettings.domainDirectEnabled) {
-            val preset = com.esrrhs.pingtunnel.client.util.DnsRegionPreset.fromCode(cachedSettings.dnsRegionPreset)
-            LinkedHashSet<String>(
-                preset.resolveDirectDomains(this),
-            ).apply {
-                addAll(
-                    com.esrrhs.pingtunnel.client.util.DomainRuleMatcher
-                        .parse(cachedSettings.domainDirectRulesText),
-                )
+            LinkedHashSet(CustomRoutingStore.loadImportedDomains(this)).apply {
+                addAll(CustomRoutingStore.parseDomains(cachedSettings.domainDirectRulesText))
             }
         } else {
             emptySet()
         }
-        val directCidrsV4 = if (profile.bypassCn) CnRouteList.loadV4(this) else emptyList()
-        val directCidrsV6 = if (profile.bypassCn) CnRouteList.loadV6(this) else emptyList()
+        val (directCidrsV4, directCidrsV6) = if (cachedSettings.directCidrEnabled) {
+            val imported = CustomRoutingStore.loadImportedCidrs(this)
+            val inline = CustomRoutingStore.parseCidrs(cachedSettings.directCidrRulesText)
+            (imported.ipv4 + inline.ipv4).distinct() to (imported.ipv6 + inline.ipv6).distinct()
+        } else {
+            emptyList<String>() to emptyList<String>()
+        }
 
         // 与分流器同输入的判定器：连接采集器据此标记「直连」，保证展示即真实路径。
         // 纯全局 SPP 模式下所有输入为空，等价于 DirectClassifier.EMPTY。
@@ -357,10 +356,10 @@ class PingtunnelVpnService : VpnService() {
 
         val hevSocksPort = if (useRuleServer) {
             if (cachedSettings.domainDirectEnabled) {
-                Log.i(TAG, "domain direct rules: ${directRules.size} domains")
+                Log.i(TAG, "custom direct domain rules: ${directRules.size} domains")
             }
-            if (profile.bypassCn) {
-                Log.i(TAG, "cn split: ${directCidrsV4.size} v4 + ${directCidrsV6.size} v6 exact CIDRs")
+            if (cachedSettings.directCidrEnabled) {
+                Log.i(TAG, "custom direct CIDR rules: ${directCidrsV4.size} v4 + ${directCidrsV6.size} v6 CIDRs")
             }
             val upstream = com.esrrhs.pingtunnel.client.proxy.SocksUpstream("127.0.0.1", socksPort)
             val server = com.esrrhs.pingtunnel.client.proxy.RuleSocksServer(

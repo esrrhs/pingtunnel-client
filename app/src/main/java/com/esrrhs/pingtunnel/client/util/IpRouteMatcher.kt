@@ -9,8 +9,7 @@ import java.net.InetAddress
  * 把同一地址族的 CIDR 合并为排序、不重叠的 [start, end) 大整数区间，
  * 查询用二分查找 O(log n)，零近似、零膨胀：
  *
- * - 8.8k 条 IPv4 chnroute 全部精确保留，不再像 TUN 路由聚合那样把 1.1.1.1
- *   误判进直连块；
+ * - 支持上万条精确 CIDR 路由规则，无近似、无块扩展；
  * - TUN 始终全量抓包（0.0.0.0/0），IP 字面量目标在用户态分流代理里
  *   用本匹配器判定本地直连，彻底绕开 VpnService 路由表 Binder parcel
  *   （Android 15 NetworkMonitor TransactionTooLargeException）的尺寸限制。

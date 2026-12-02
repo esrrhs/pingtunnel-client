@@ -14,12 +14,14 @@ data class AppSettings(
     val trustedWifiEnabled: Boolean = false,
     /** 可信 WiFi SSID 集合（精确匹配，去掉系统返回的引号）。 */
     val trustedWifiSsids: Set<String> = emptySet(),
-    /** 启用域名直连规则（位于 hev 与 socks5_client 之间的本地分流）。 */
-    val domainDirectEnabled: Boolean = true,
-    /** DNS 区域分流策略（如 CN, IR, RU, TR, MM, PK, VN, EG, AE, SA, IN, NONE）。 */
-    val dnsRegionPreset: String = "CN",
+    /** 启用用户自定义的域名直连规则（位于 hev 与 socks5_client 之间的本地分流）。 */
+    val domainDirectEnabled: Boolean = false,
     /** 域名直连规则原文（每行一个域名，保存时不解析；启动时规整）。 */
     val domainDirectRulesText: String = "",
-    /** 应用语言偏好（"" 为跟随系统，zh, en, fa, ru, tr, my, ur, vi, ar, hi 等）。 */
-    val appLanguage: String = "",
+    /** 启用用户自定义的 IP/CIDR 直连规则。 */
+    val directCidrEnabled: Boolean = false,
+    /** IP/CIDR 直连规则原文（每行一条 IPv4/IPv6 CIDR）。 */
+    val directCidrRulesText: String = "",
+    /** 当前加载的自定义 JSON 语言包名称（空串表示内置英文）。 */
+    val languagePackName: String = "",
 )

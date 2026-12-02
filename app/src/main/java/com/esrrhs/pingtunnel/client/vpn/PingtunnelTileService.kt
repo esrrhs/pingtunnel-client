@@ -1,12 +1,14 @@
 package com.esrrhs.pingtunnel.client.vpn
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.esrrhs.pingtunnel.client.MainActivity
+import com.esrrhs.pingtunnel.client.util.LanguagePackManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,6 +26,10 @@ class PingtunnelTileService : TileService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var stateJob: Job? = null
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(LanguagePackManager.wrapContext(base))
+    }
 
     override fun onStartListening() {
         render(VpnStateHolder.state.value)

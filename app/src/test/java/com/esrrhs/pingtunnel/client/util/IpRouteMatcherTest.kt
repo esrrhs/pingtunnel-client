@@ -132,7 +132,7 @@ class IpRouteMatcherTest {
 
     @Test
     fun largeRouteSet_lookupStaysCorrectAndFast() {
-        // 模拟 chnroute 规模：1 万个互不相邻的 /24（每隔 4096 地址一个），不触发合并
+        // 模拟大规模 CIDR 集合：1 万个互不相邻的 /24（每隔 4096 地址一个），不触发合并
         val cidrs = (0 until 10_000).map { i ->
             val base = i * 4096L
             "%d.%d.%d.0/24".format(base ushr 24, (base ushr 16) and 255, (base ushr 8) and 255)

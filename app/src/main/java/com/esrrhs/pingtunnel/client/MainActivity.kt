@@ -37,7 +37,7 @@ import com.esrrhs.pingtunnel.client.ui.ProfileEditorScreen
 import com.esrrhs.pingtunnel.client.ui.SettingsScreen
 import com.esrrhs.pingtunnel.client.ui.StatsScreen
 import com.esrrhs.pingtunnel.client.ui.theme.PingtunnelClientTheme
-import com.esrrhs.pingtunnel.client.util.AppLanguage
+import com.esrrhs.pingtunnel.client.util.LanguagePackManager
 import com.esrrhs.pingtunnel.client.util.ProfileShare
 import com.esrrhs.pingtunnel.client.util.ProfilesFile
 import com.esrrhs.pingtunnel.client.util.ValidationMessages
@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity() {
         }
 
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(AppLanguage.wrapIfNeeded(newBase))
+        super.attachBaseContext(LanguagePackManager.wrapContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
