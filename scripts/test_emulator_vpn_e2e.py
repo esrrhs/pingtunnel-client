@@ -1324,16 +1324,19 @@ def direct_kernel_icmp_check(adb, serial, guest_ip, password=E2E_SERVER_PASSWORD
                                 check=False).stdout.strip() == "ok"), None)
     if not bin_path:
         raise RuntimeError(f"找不到可执行内核，候选：{candidates}")
-    run_adb(adb, serial, ["shell", f"run-as {PKG} sh -c 'cd files && rm -f direct.log'"], check=False)
+    run_adb(adb, serial, ["shell", f"run-as {PKG} sh -c 'mkdir -p files && cd files && rm -f direct.log'"], check=False)
     # fire-and-forget：run-as 场景下 adb shell 即使重定向了 std* 仍可能不返回
     # （管道由 run-as/sh 链路持有），超时按预期处理，判定只靠轮询 direct.log
+    start_err = ""
     try:
-        run_adb(adb, serial, [
+        res = run_adb(adb, serial, [
             "shell",
-            f"run-as {PKG} sh -c 'cd files && setsid {bin_path} -type client -l 127.0.0.1:10800"
+            f"run-as {PKG} sh -c 'mkdir -p files && cd files && setsid {bin_path} -type client -l 127.0.0.1:10800"
             f" -s {guest_ip} -socks5 -password {password} -nolog -loglevel debug"
             f" > direct.log 2>&1 < /dev/null &'",
         ], check=False, timeout=15)
+        if res.returncode != 0 or (res.stderr or "").strip():
+            start_err = f"（启动返回 rc={res.returncode}, stderr={(res.stderr or '').strip()}）"
     except subprocess.TimeoutExpired:
         print("    [WARN] 直连内核启动命令未返回（预期内，靠 direct.log 判定）")
     deadline = time.time() + 25
@@ -1347,7 +1350,7 @@ def direct_kernel_icmp_check(adb, serial, guest_ip, password=E2E_SERVER_PASSWORD
         log = run_adb(adb, serial, ["shell", f"run-as {PKG} cat files/direct.log"], check=False).stdout or ""
         pings = log.count("ping ")
         raise RuntimeError(
-            f"无 VPN 直连内核未收到足够 pong（{pongs}/3，可见 ping {pings}），免 root ICMP 收发异常。"
+            f"无 VPN 直连内核未收到足够 pong（{pongs}/3，可见 ping {pings}）{start_err}，免 root ICMP 收发异常。"
             f"日志尾部：\n{log[-1500:]}"
         )
     print(f"==> [PASS] 无 VPN 直连门禁：App 身份内核 ICMP 收发正常（{pongs} pongs）")

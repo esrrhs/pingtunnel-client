@@ -118,11 +118,19 @@ object LanguagePackManager {
         return encodeTemplate(entries)
     }
 
+    private fun packFile(context: Context): File? {
+        // In Application.attachBaseContext(base), base.applicationContext is null because
+        // the Application instance has not been attached yet; fall back to context directly.
+        val dir = runCatching { (context.applicationContext ?: context).filesDir }.getOrNull()
+            ?: return null
+        return File(dir, PACK_FILE)
+    }
+
     fun load(context: Context): LanguagePack? {
         if (loadedFromDisk) return cachedPack
         synchronized(this) {
             if (loadedFromDisk) return cachedPack
-            val file = File(context.applicationContext.filesDir, PACK_FILE)
+            val file = packFile(context) ?: return null
             cachedPack = if (file.exists()) {
                 runCatching { parse(file.readText()) }.getOrNull()
             } else {
@@ -135,7 +143,9 @@ object LanguagePackManager {
 
     fun importPack(context: Context, jsonText: String): LanguagePack {
         val pack = parse(jsonText)
-        val file = File(context.applicationContext.filesDir, PACK_FILE)
+        val dir = (context.applicationContext ?: context).filesDir
+        dir.mkdirs()
+        val file = File(dir, PACK_FILE)
         file.writeText(jsonText)
         synchronized(this) {
             cachedPack = pack
@@ -145,7 +155,7 @@ object LanguagePackManager {
     }
 
     fun reset(context: Context) {
-        File(context.applicationContext.filesDir, PACK_FILE).delete()
+        packFile(context)?.delete()
         synchronized(this) {
             cachedPack = null
             loadedFromDisk = true
